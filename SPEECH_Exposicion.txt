@@ -1,0 +1,131 @@
+SPEECH — EXPOSICIÓN PC4: "ESCUDO DE GESTOS"
+Duración aproximada: 10 minutos de exposición + 5 minutos de demostración
+(Lo que va entre [corchetes] son indicaciones; no se lee en voz alta.
+ Si son menos de 4 integrantes, junten las partes 3 y 4.)
+
+Qué tener abierto antes de empezar:
+  - El juego en el MENÚ (python main.py)
+  - VS Code con: vision/tracker.py, core/gestures.py, game.py
+  - La imagen capturas/0_diagrama_flujo.png
+
+======================================================================
+PARTE 1 — EL PROBLEMA Y LA IDEA   [Integrante 1 · ~2 min]
+======================================================================
+Buenas tardes. Nuestro proyecto se llama "Escudo de Gestos": un videojuego
+de 5 minutos que se controla solo con la mano, frente a una webcam común.
+
+El problema que quisimos resolver es este: ¿se puede controlar un juego en
+tiempo real sin teclado, sin mando y sin sensores especiales? Para lograrlo,
+la computadora tiene que responder dos preguntas en cada fotograma, unas
+30 veces por segundo:
+  primero, DÓNDE está la mano, y
+  segundo, QUÉ gesto está haciendo.
+
+Son exactamente las dos preguntas que responde YOLO, que vimos en la
+semana 13: la caja y la clase de cada objeto. Nosotros las aplicamos a la
+mano.
+
+[Señalar el menú en pantalla]
+La mecánica es simple: la posición de la mano mueve el cañón y el gesto
+elige el color del disparo. Puño es rojo, palma es azul, victoria es verde
+y pulgar arriba es amarillo. Cada meteoro solo se destruye con el gesto de
+su color; con el gesto equivocado, el disparo rebota.
+
+======================================================================
+PARTE 2 — LA IA: MEDIAPIPE Y LOS TEMAS DEL CURSO   [Integrante 2 · ~3 min]
+======================================================================
+[Mostrar capturas/0_diagrama_flujo.png]
+Este es el recorrido de cada fotograma.
+
+Uno: la webcam corre en un hilo aparte y siempre guarda solo la imagen más
+reciente. Así, si la IA tarda un poco, no se acumula retraso.
+
+Dos: volteamos la imagen como un espejo y la pasamos de BGR, que es como
+la guarda OpenCV, a RGB, que es lo que pide MediaPipe.
+
+Tres: el Gesture Recognizer de MediaPipe. Por dentro tiene tres redes
+neuronales:
+  - un detector de palmas de una sola pasada, de la misma familia que
+    YOLO y SSD;
+  - una red que ubica 21 landmarks: la muñeca, los nudillos y las puntas
+    de los dedos;
+  - y un clasificador, una red neuronal como las CNN que vimos, que
+    devuelve el gesto con su confianza; por ejemplo, "puño, 0,93".
+
+Cuatro, en paralelo: el Selfie Segmenter hace segmentación semántica, como
+Detectron2 en la semana 12. Clasifica cada píxel como persona o fondo, y
+con esa máscara dibujamos la silueta del jugador como un holograma azul.
+
+¿Por qué MediaPipe y no un YOLO propio? Porque YOLO nos daría solo una
+caja, y MediaPipe nos da los 21 puntos y el gesto. Además, ya está
+entrenado con miles de manos y corre en CPU: medimos unos 30 milisegundos
+por fotograma, sin tarjeta de video.
+
+======================================================================
+PARTE 3 — EL CÓDIGO   [Integrante 3 · ~3 min]
+======================================================================
+[Abrir vision/tracker.py]
+Aquí creamos el reconocedor en modo VIDEO. En este modo, MediaPipe no
+busca la mano desde cero en cada imagen: la rastrea desde el fotograma
+anterior. Por eso le pasamos una marca de tiempo que siempre crece.
+Usamos el landmark 9, la base del dedo medio, como centro de la mano,
+porque casi no se mueve al cambiar de gesto.
+
+[Abrir core/gestures.py → función stabilize]
+La salida cruda del modelo no bastaba: a veces duda en un fotograma y
+pasa de puño a pulgar. Por eso agregamos dos filtros:
+  - un umbral: si la confianza es menor que 0,55, ignoramos el gesto;
+  - un estabilizador: para cambiar de arma, el gesto tiene que repetirse
+    3 fotogramas seguidos, que es alrededor de una décima de segundo.
+    Para dejar de disparar, tiene que faltar 8 fotogramas.
+Con eso el control se siente estable y no se nota el retraso.
+
+[Abrir game.py → run() y _resolve_collisions()]
+El bucle del juego hace cuatro cosas por fotograma: leer la visión,
+leer el teclado, actualizar el mundo y dibujar. En las colisiones, si el
+color del disparo coincide con el del meteoro, este se destruye y suma
+puntos con combo; si no coincide, rebota y se pierde el combo.
+
+======================================================================
+PARTE 4 — DISEÑO DE 5 MINUTOS, PRUEBAS Y CIERRE   [Integrante 4 · ~2 min]
+======================================================================
+[Abrir core/phases.py]
+Para que dure exactamente 5 minutos, dividimos la partida en 4 fases:
+calentamiento solo con puño y palma, lluvia con victoria, tormenta con
+pulgar y meteoros en diagonal, y un último minuto donde los puntos valen
+el doble. Si el escudo se rompe no hay game over: se pierden 500 puntos
+y se sigue jugando.
+
+Para probarlo sin jugar cien veces escribimos 37 pruebas automáticas con
+pytest, con 89 % de cobertura del código. Una de ellas juega una partida
+completa con una mano virtual. También simulamos jugadores automáticos
+(experto, bueno y novato) para calibrar los rangos S, A, B y C.
+
+Por último, pensamos en la demostración: el juego empieza solo con
+mostrar la palma, así que el compañero no necesita teclado; y si la
+cámara falla, hay un modo de teclado de respaldo.
+
+En conclusión: con un modelo preentrenado de detección y clasificación,
+más un poco de ingeniería alrededor, se puede controlar un juego en
+tiempo real con una webcam común, y en un solo producto se combinan la
+clasificación, la detección, los landmarks y la segmentación que vimos
+en el curso.
+
+Ahora, para la demostración, invitamos a [nombre del compañero externo].
+
+======================================================================
+DEMOSTRACIÓN   [~5 min · cualquiera del equipo]
+======================================================================
+[Al compañero, antes de empezar]
+"Ponte a unos 60 u 80 centímetros. Mueve la mano para apuntar y haz el
+gesto del mismo color que el meteoro. Para empezar, muestra la palma
+abierta."
+
+[Mientras juega, comentar en voz alta]
+- "Arriba a la derecha está lo que ve la IA: los 21 puntos de su mano."
+- "Ese fondo azul es su silueta: es la segmentación."
+- "Ahora entra la fase 2, aparece el gesto de victoria."
+- "En el último minuto los puntos valen doble."
+
+[Al final]
+"Obtuvo rango __ con __ puntos y __ % de precisión de gesto. Gracias."
